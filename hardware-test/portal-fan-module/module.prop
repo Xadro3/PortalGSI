@@ -1,0 +1,6 @@
+id=portal_dual_sensor_fan
+name=Portal Dual-Sensor Fan
+version=0.2-test
+versionCode=2
+author=PortalGSI
+description=Experimental CPU and GPU fan control for the tested Pimax Portal Android 14 guest.

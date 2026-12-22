@@ -1,0 +1,6 @@
+id=portal_landscape
+name=Portal Landscape
+version=0.2-test
+versionCode=2
+author=PortalGSI
+description=Maintains fixed landscape rotation across startup, lock screen and app transitions on the tested Portal Android 14 image.

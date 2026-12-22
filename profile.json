@@ -1,0 +1,133 @@
+{
+  "version": "0.1.0-beta",
+  "archive": {
+    "filename": "crDroid-10.13-arm64_bgN-Unofficial.img.xz",
+    "bytes": 1216015448,
+    "sha256": "66d8ab9a2120889c71ea0b85d31939ad9fc35afe5ce46f10641cb2479aa954a7",
+    "url": "https://github.com/naz664/crDroid_gsi/releases/download/v2025.03.08/crDroid-10.13-arm64_bgN-Unofficial.img.xz"
+  },
+  "raw": {
+    "bytes": 3572166656,
+    "sha256": "6d214ba7a965ba443a913bf49acac29b76d697e142e71662d5b221b37e722ea4"
+  },
+  "image": {
+    "bytes": 3572166656,
+    "sha256": "573cab1d777a302a05b6884dd907cddb4d911421db2243f9d8e78c5cc2cbff4e"
+  },
+  "delta": {
+    "filename": "portal-audio-fix.zip",
+    "bytes": 1419620,
+    "sha256": "5e12995c387762e9d4223ee2546603499ec067af86977ab1fc65656c59ddad10"
+  },
+  "modules": [
+    {
+      "id": "portal_dual_sensor_fan",
+      "filename": "PortalDualSensorFan-0.2-test.zip",
+      "bytes": 2488,
+      "sha256": "02db9c3d56b7500f2994f7b0cde135edbae50a6b5c5df323278629b23355dc0d",
+      "version_code": 2,
+      "name": "Portal Dual-Sensor Fan",
+      "required": true,
+      "option": null
+    },
+    {
+      "id": "portal_camera_list_fix",
+      "filename": "PortalCameraListFix-0.2-test.zip",
+      "bytes": 15253997,
+      "sha256": "8c2410d8433047912b9d9e802b6509130af77762bc5ebdcba3c4b4376ad6fea3",
+      "version_code": 2,
+      "name": "Portal Google / camera compatibility fix",
+      "required": true,
+      "option": null
+    },
+    {
+      "id": "portal_landscape",
+      "filename": "PortalLandscape-0.2-test.zip",
+      "bytes": 1118,
+      "sha256": "e69d1fe4de8f184b0dd725666183bdbf8781614394b299c9cac3d4fb3c4409b2",
+      "version_code": 2,
+      "name": "Portal Landscape",
+      "required": false,
+      "option": "landscape"
+    }
+  ],
+  "tools": [
+    {
+      "filename": "adb.exe",
+      "bytes": 8485016,
+      "sha256": "957e46b8615f7af5b7292a2ddabe98d2e61940c3fb2b0545756507f080613e71"
+    },
+    {
+      "filename": "fastboot.exe",
+      "bytes": 2199704,
+      "sha256": "dd55fef77ab2753b6423f37f39d91cb00ce53ab4539a2431577f07c4abcaa32a"
+    },
+    {
+      "filename": "AdbWinApi.dll",
+      "bytes": 108184,
+      "sha256": "120bef587119c6cb926b86b9be90fdfbce38937588eae28cd91a94ce63c7b965"
+    },
+    {
+      "filename": "AdbWinUsbApi.dll",
+      "bytes": 73368,
+      "sha256": "6ca69a2ca0e31309c087d288f058977d421ad03500e4c3e1dbd981241a069c60"
+    },
+    {
+      "filename": "NOTICE.txt",
+      "bytes": 1154858,
+      "sha256": "628f43e9c88e2bf5aee9fc4c1cb672bf3931ba12dd5ef75c8170678395f3ca23"
+    },
+    {
+      "filename": "source.properties",
+      "bytes": 38,
+      "sha256": "fbd87c8567afbc6dc78e140097fcde234f4a61fa7065e85081d43e442ccd3d24"
+    },
+    {
+      "filename": "make_f2fs.exe",
+      "bytes": 464024,
+      "sha256": "4b5f9fdd76a03a16788d3542b5445c70eee27f931d052973a881db420c975f2b"
+    },
+    {
+      "filename": "make_f2fs_casefold.exe",
+      "bytes": 464024,
+      "sha256": "7878e842693bd1a9321fe5a0b55cfef4ddda3807bac55de38e177f134b29b01b"
+    },
+    {
+      "filename": "mke2fs.exe",
+      "bytes": 753816,
+      "sha256": "be42abb5d1651c8766e230e7af834bd8e0f2085857ccb483463f58ba5ad65e1a"
+    },
+    {
+      "filename": "mke2fs.conf",
+      "bytes": 1157,
+      "sha256": "ad58a58dcdd24d85055814ca9cac67db89d4e67c434e96774bdce0d0a007d067"
+    },
+    {
+      "filename": "libwinpthread-1.dll",
+      "bytes": 243016,
+      "sha256": "283a8c3f8d1542df333e0899757b00d484888978d62ccf8c99db662a95cce764"
+    }
+  ],
+  "diagnostic": {
+    "filename": "PortalHardwareTest.apk",
+    "bytes": 24979,
+    "sha256": "d1140e627936ce39a8d60e59f2d852ad30768399e443b0df25da73db19dd318d",
+    "package": "dev.portalgsi.hardwaretest",
+    "version_code": 2
+  },
+  "dsu_tool_sha256": "e90608bc00317066694d1cd9d52560f210c5a43635038094980529654fcdcd4e",
+  "patched_framework_sha256": "e1890fa940a97f94364e69262d0fcb64419cea3f289b61eb1c8a1b28b2243052",
+  "magisk": {
+    "filename": "Magisk-v30.7.apk",
+    "url": "https://github.com/topjohnwu/Magisk/releases/download/v30.7/Magisk-v30.7.apk",
+    "sha256": "e0d32d2123532860f97123d927b1bb86c4e08e6fd8a48bfc6b5bee0afae9ebd5"
+  },
+  "frontend": {
+    "filename": "416.apk",
+    "url": "https://github.com/TapiocaFox/Daijishou/releases/download/v1.5.0/416.apk",
+    "sha256": "c09989b5d938f41cc1d53d2f38fa3b1261a40bc4d8dcf8367cce83353457df51",
+    "package": "com.magneticchen.daijishou",
+    "version_code": 416,
+    "home_activity": "com.magneticchen.daijishou/.activities.BootstrapActivity"
+  }
+}

@@ -1,0 +1,6 @@
+id=portal_camera_list_fix
+name=Portal Empty Camera List Fix
+version=0.2-test
+versionCode=2
+author=PortalGSI
+description=Framework correction for Android WebView crashes on the pinned Portal Android 14 build.
