@@ -2,7 +2,7 @@
 
 ## Start here
 
-Download the Windows ZIP from the [v0.1.0-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/v0.1.0-beta).
+Download the Windows ZIP from the [v0.1.0-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/Beta).
 
 Extract the entire Windows ZIP, then double-click `PortalGSI.exe`. Python and Android Platform Tools setup are unnecessary. Keep the executable, `profile.json`, `payload` and `platform-tools` together.
 
