@@ -128,7 +128,8 @@ class Wizard:
         ttk.Label(footer, text="DSU uses separate guest data. Permanent installation erases internal data and creates a verified stock system backup first.", style="Muted.TLabel", wraplength=540).pack(anchor="w")
 
         self._heading(right, "Setup and recovery", background=PANEL)
-        ttk.Label(right, text="Finish Android setup after a restart or an interrupted installation.", style="CardMuted.TLabel", wraplength=280).pack(anchor="w", pady=(8, 10))
+        ttk.Label(right, text="Stuck on the first setup screen? Connect USB for offline setup help.", style="CardMuted.TLabel", wraplength=280).pack(anchor="w", pady=(8, 10))
+        self._button(right, "Help with offline setup", self.offline_help).pack(fill="x", pady=3)
         self._button(right, "Finish Android 14 setup", self.finish).pack(fill="x", pady=3)
         self._button(right, "Register Google device", self.register).pack(fill="x", pady=3)
         self._button(right, "Return to stock (DSU)", self.return_stock).pack(fill="x", pady=3)
@@ -285,6 +286,9 @@ class Wizard:
 
     def finish(self):
         self._work("Finishing Android 14 configuration...", lambda w, v, o, a: w.finish(o))
+
+    def offline_help(self):
+        self._work("Preparing offline Android setup...", lambda w, v, o, a: w.offline_setup_help())
 
     def register(self):
         self._work("Retrieving your Google registration ID privately...", lambda w, v, o, a: self.events.put(("gsf", w.registration_id())))

@@ -151,6 +151,57 @@ class BetaCompatibilityTests(unittest.TestCase):
                          {"portal_dual_sensor_fan", "portal_camera_list_fix", "portal_landscape"})
 
 
+class BetaOfflineSetupTests(unittest.TestCase):
+    def setUp(self):
+        self.installer = Installer(BUNDLE, BUNDLE, BUNDLE, Mock(), lambda *_: True)
+        self.installer.serial = "test-portal"
+        self.installer.transport = Mock()
+        self.installer.connect_crdroid = Mock(return_value=False)
+        self.installer.sync_clock = Mock()
+
+    def test_native_setup_requires_both_flags(self):
+        with patch("beta_installer.backend.adb.shell", side_effect=["1\n0\n", "0\n1\n", "1\n1\n"]):
+            self.assertFalse(self.installer.setup_complete())
+            self.assertFalse(self.installer.setup_complete())
+            self.assertTrue(self.installer.setup_complete())
+
+    def test_offline_help_turns_off_wifi_then_waits_for_native_setup(self):
+        with patch("beta_installer.backend.adb.shell", side_effect=["0\n0\n", "0\n", "1\n1\n"]) as shell:
+            self.installer.offline_setup_help()
+        self.installer.connect_crdroid.assert_called_once()
+        self.installer.sync_clock.assert_called_once()
+        self.installer.transport.run.assert_called_once_with(
+            "adb", ["-s", "test-portal", "shell", "svc", "wifi", "disable"])
+        self.assertEqual(shell.call_count, 3)
+        self.assertTrue(all("settings put" not in call.args[1] for call in shell.call_args_list))
+
+    def test_completed_setup_leaves_wifi_alone(self):
+        with patch("beta_installer.backend.adb.shell", return_value="1\n1\n"):
+            self.installer.offline_setup_help()
+        self.installer.transport.run.assert_not_called()
+        self.installer.sync_clock.assert_not_called()
+
+    def test_unverified_device_does_not_change_wifi(self):
+        self.installer.connect_crdroid.side_effect = RuntimeError("Not authorized")
+        with self.assertRaisesRegex(RuntimeError, "authorized USB"):
+            self.installer.offline_setup_help()
+        self.installer.transport.run.assert_not_called()
+        self.installer.sync_clock.assert_not_called()
+
+    def test_unfinished_setup_stops_before_installs(self):
+        with patch("beta_installer.backend.adb.shell", side_effect=["0\n0\n", "0\n", "1\n0\n"]), \
+             patch("beta_installer.backend.fetch") as fetch:
+            with self.assertRaisesRegex(RuntimeError, "setup is still incomplete"):
+                self.installer.finish(OPTIONS)
+        fetch.assert_not_called()
+
+    def test_wifi_disable_must_be_verified(self):
+        with patch("beta_installer.backend.adb.shell", side_effect=["0\n0\n"] + ["1\n"] * 10), \
+             patch("beta_installer.backend.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "Wi-Fi could not be confirmed off"):
+                self.installer.offline_setup_help()
+
+
 class BetaAssetTests(unittest.TestCase):
     def test_delta_roundtrip_and_bounds(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp:

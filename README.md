@@ -1,8 +1,8 @@
-# PortalGSI — Android 14 beta 0.1.1
+# PortalGSI — Android 14 beta 0.1.2
 
 ## Start here
 
-Download the Windows ZIP from the [v0.1.1-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/v0.1.1-beta).
+Download the Windows ZIP from the [v0.1.2-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/v0.1.2-beta).
 
 Extract the entire Windows ZIP, then double-click `PortalGSI.exe`. Python and Android Platform Tools setup are unnecessary. Keep the executable, `profile.json`, `payload` and `platform-tools` together.
 
@@ -22,9 +22,17 @@ The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with th
 2. Select your optional features. Select a backup destination with enough space. If you have the exact `crDroid-10.13-arm64_bgN-Unofficial.img.xz`, you may browse to it to avoid downloading it again.
 3. **Try Android 14 (DSU)** uses separate guest data and preserves stock Android. The known stock DSU implementation requires at least 40% free internal storage. First boot is a temporary test. After offline Android setup and module staging, select **Return to stock (DSU)** and then **Try Android 14 (DSU)** again to boot with the fixes active. Both one-shot boots require confirmation. A failed trial may need manual return from the bootloader; automatic fallback is not guaranteed. Other stock DSU implementations have not been tested. Permanent install is an independent action.
 4. **Install Android 14** copies and verifies this device's stock super, logical system, boot and AVB files before asking to flash. It flashes the current logical system and that slot's top-level vbmeta, then resets userdata and metadata. **This erases internal personal files, apps, saves and DSU guest data.** The original slot and device identity are checked again in fastbootd. A separate verified stock backup permits experimental recovery.
-5. During the first Android 14 boot, finish setup offline and skip Google initially. Enable/approve USB debugging again if required. The wizard installs Magisk Manager, the mandatory fan and Google camera-list modules, and your optional components. When asked, open Magisk > Superuser and temporarily grant Shell access. The wizard checks completed startup, framework hash and module activation after reboot. Use **Finish Android 14 setup** if an interruption happens after the first system boot.
+5. During the first Android 14 boot, leave Wi-Fi disconnected on the Connect to Wi-Fi screen. Choose **Set up offline** (German: **Offline einrichten**), confirm Continue, and skip Google initially. If the option is missing, see the offline setup help below. Enable/approve USB debugging again if required. The wizard installs Magisk Manager, the mandatory fan and Google camera-list modules, and your optional components. When asked, open Magisk > Superuser and temporarily grant Shell access. The wizard checks completed startup, framework hash and module activation after reboot. Use **Finish Android 14 setup** if an interruption happens after the first system boot.
 6. **Register Google device** copies the current installation's private GSF ID to the Windows clipboard and opens Google's registration page with your confirmation. Sign in yourself and paste/register the ID. The patched lab Portal successfully completed Google account sign-in and downloaded a free app after reboot. Certification, purchases, and individual games still require testing. The clock is synchronized to the PC during setup; its reboot-time behavior remains an open issue.
 7. Test your own controllers, detached/attached mode if applicable, cooling, Wi-Fi, sound, display, sleep/wake and games. Use **Export compatibility feedback** to save a report you can review and share manually. The exporter excludes the USB serial, GSF ID, account data and private firmware images.
+
+## Offline setup help
+
+The Google camera-list fix is staged after initial setup and activates when Android boots again. On a first boot, Google setup can loop even when Wi-Fi is connected. The Portal's clock may also be wrong.
+
+1. If setup is looping, tap Back until you reach Connect to Wi-Fi. Disconnect Wi-Fi and any Ethernet adapter. Choose **Set up offline** at the network selection screen, then confirm **Continue**.
+2. With authorized USB debugging, select **Help with offline setup** in PortalGSI. It verifies the connected Android 14 Portal, attempts to synchronize the clock, turns off Wi-Fi and guides you through the native setup screens. **Finish Android 14 setup** also offers this assistance if setup is incomplete. If USB authorization is unavailable, the on-device offline setup must be completed manually first.
+3. Complete the remaining screens, including device lock options, until Home appears. After completing **Finish Android 14 setup** and activating the required modules, reconnect Wi-Fi and add your Google account. For DSU, return to stock and boot the guest again as instructed by the installer so the modules activate.
 
 ## Recovery and interruptions
 

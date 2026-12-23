@@ -234,7 +234,9 @@ class Transport:
                 except (OSError, RuntimeError):
                     pass
             time.sleep(3)
-        raise RuntimeError("Android is not yet authorized/booted. Finish offline setup, enable USB debugging, and use Finish Android 14 setup.")
+        raise RuntimeError("Android is not yet authorized/booted. Approve USB debugging if prompted. "
+                           "If setup is stuck, return to Connect to Wi-Fi and disconnect Wi-Fi. "
+                           "Use Help with offline setup once USB debugging is authorized.")
 
 
 class Installer:
@@ -474,9 +476,14 @@ class Installer:
         self.checkpoint("android14_verified")
 
     def first_boot_prompt(self):
-        self.ask("First Android 14 startup", "Wait for Android to finish starting. Complete initial setup OFFLINE (skip Google for now). "
-                 "Enable Developer options and USB debugging if needed, approve the PC prompt, then continue. "
-                 "Google sign-in is enabled after the camera-list compatibility module has been activated.")
+        self.ask("First Android 14 startup",
+                 "On the Portal, choose your language and continue to Connect to Wi-Fi. "
+                 "Leave Wi-Fi disconnected and choose Set up offline (Offline einrichten), then Continue. "
+                 "If you already connected to Wi-Fi, go back to the network screen and disconnect it.\n\n"
+                 "Approve the USB debugging prompt if available. You can continue here with authorized USB "
+                 "even if the Portal is still in Setup Wizard. PortalGSI can help turn off Wi-Fi.\n\n"
+                 "If debugging is unavailable, finish the native offline setup first, enable USB debugging, "
+                 "then continue. Connect Wi-Fi and sign into Google after the compatibility fixes are active.")
 
     def require_crdroid(self, expected_dsu=None):
         values = adb.shell(self.serial, "getprop ro.build.version.release; getprop ro.crdroid.display.version; "
@@ -489,17 +496,58 @@ class Installer:
             require((len(values) > 3 and values[3] == "1") == expected_dsu, "DSU/permanent boot mode differs from the requested action.")
         return len(values) > 3 and values[3] == "1"
 
-    def finish(self, options, expected_dsu=None):
+    def connect_crdroid(self, expected_dsu=None):
         self.check_payload()
         self.transport.start()
         connected = self.transport.only_android()
         require(self.serial is None or connected == self.serial, "Different Portal connected.")
         self.serial = connected
-        guest = self.require_crdroid(expected_dsu)
+        return self.require_crdroid(expected_dsu)
+
+    def setup_complete(self):
+        state = adb.shell(self.serial, "settings get global device_provisioned; "
+                         "settings --user 0 get secure user_setup_complete").splitlines()
+        return state == ["1", "1"]
+
+    def prepare_offline_setup(self):
+        # Native setup still needs to finish on the device. Only change
+        # networking; the Setup Wizard owns its provisioning state.
+        self.transport.run("adb", ["-s", self.serial, "shell", "svc", "wifi", "disable"])
+        for _ in range(10):
+            if adb.shell(self.serial, "settings get global wifi_on").strip() == "0":
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("Wi-Fi could not be confirmed off. Disconnect Wi-Fi on the Portal and return to the network screen.")
+        self.log("Wi-Fi is off. Return to Connect to Wi-Fi, choose Set up offline, and finish the on-device setup.")
+        self.ask("Complete setup offline",
+                 "Wi-Fi is now off. On the Portal, use Back to return to Connect to Wi-Fi. "
+                 "Disconnect any Ethernet adapter if present. Choose Set up offline (Offline einrichten), "
+                 "confirm Continue, and complete the remaining screens until Home appears.\n\n"
+                 "Keep Wi-Fi disconnected until the Google compatibility fix is active. "
+                 "If the offline option is still unavailable, select No and share the screen for help. "
+                 "Select Yes once setup is complete.")
+        require(self.setup_complete(), "Android setup is still incomplete. Finish the remaining on-device screens, then use Finish Android 14 setup.")
+
+    def offline_setup_help(self):
+        try:
+            self.connect_crdroid()
+        except (RuntimeError, OSError) as exc:
+            raise RuntimeError("Offline setup assistance needs an authorized USB connection to the pinned Android 14 Portal. "
+                               "Approve USB debugging if prompted. If unavailable, disconnect Wi-Fi on the Portal and go "
+                               "back to Connect to Wi-Fi, then choose Set up offline.\n" + str(exc)) from exc
+        if self.setup_complete():
+            self.log("Android setup is already complete. Select Finish Android 14 setup to activate the fixes.")
+            return
         self.sync_clock()
-        if adb.shell(self.serial, "settings get global device_provisioned").strip() != "1":
-            self.first_boot_prompt()
-            require(adb.shell(self.serial, "settings get global device_provisioned").strip() == "1", "Complete offline setup first.")
+        self.prepare_offline_setup()
+        self.log("Offline setup completed. Select Finish Android 14 setup to activate the compatibility fixes.")
+
+    def finish(self, options, expected_dsu=None):
+        guest = self.connect_crdroid(expected_dsu)
+        self.sync_clock()
+        if not self.setup_complete():
+            self.prepare_offline_setup()
         manager = fetch(self.profile["magisk"], self.cache, self.log)
         info = adb.shell(self.serial, "dumpsys package com.topjohnwu.magisk | grep versionName=")
         if "versionName=30.7" not in info:
@@ -527,12 +575,18 @@ class Installer:
             self.sync_clock()
             self.root_access()
         self.verify_modules(options)
-        self.log("Google Play: use Register Google device to obtain the private GSF ID if certification blocks sign-in. Test downloads and your games independently.")
+        self.log("Compatibility fixes are active. Connect Wi-Fi now and sign into Google. "
+                 "Use Register Google device to obtain the private GSF ID if certification blocks sign-in. "
+                 "Test downloads and your games independently.")
         return True
 
     def sync_clock(self):
         adb.shell(self.serial, f"cmd alarm set-time {int(time.time() * 1000)}")
-        self.log("Synchronized Android's clock to this PC (automatic time remains enabled).")
+        observed = adb.shell(self.serial, "date +%s").strip()
+        if observed.isdecimal() and abs(int(observed) - time.time()) <= 30:
+            self.log("Android's clock matches this PC (automatic time remains enabled).")
+        else:
+            self.log("WARNING: Could not verify Android's clock. Check Date & time before connecting Wi-Fi or signing into Google.")
 
     def selected_modules(self, options):
         return [record for record in self.profile["modules"] if record["required"] or options.get(record["option"], False)]
