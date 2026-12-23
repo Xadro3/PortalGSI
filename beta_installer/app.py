@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
+from beta_installer import VERSION
 from beta_installer.backend import Installer, Cancelled, VARIANTS
 
 
@@ -22,7 +23,7 @@ ACCENT = "#68D7CF"
 
 def bundle_dir():
     return Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else (
-        Path(__file__).resolve().parents[1] / "artifacts/releases/PortalGSI-0.1.0-beta")
+        Path(__file__).resolve().parents[1] / "artifacts/releases" / ("PortalGSI-" + VERSION))
 
 
 class Wizard:
@@ -49,7 +50,7 @@ class Wizard:
 
     def _layout(self):
         root = self.root
-        root.title("PortalGSI · Android 14 Beta")
+        root.title(f"PortalGSI {VERSION} · Android 14")
         root.geometry("1080x850")
         root.minsize(910, 690)
         root.configure(bg=BG)
@@ -76,7 +77,7 @@ class Wizard:
         header = ttk.Frame(frame)
         header.pack(fill="x", pady=(0, 17))
         tk.Label(header, text="PortalGSI", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 27)).pack(side="left")
-        tk.Label(header, text="ANDROID 14  /  BETA 0.1", bg="#25364B", fg=ACCENT,
+        tk.Label(header, text=f"ANDROID 14  /  {VERSION.upper()}", bg="#25364B", fg=ACCENT,
                  padx=12, pady=5, font=("Segoe UI Semibold", 10)).pack(side="right", anchor="n")
         ttk.Label(frame, text="crDroid 10.13 · Pimax Portal", style="Muted.TLabel").pack(anchor="w", pady=(0, 14))
 
@@ -208,9 +209,14 @@ class Wizard:
                     self.last_feedback = value
                     props = value["properties"]
                     status = "Check complete" if not value["blockers"] else "Prerequisites need attention"
-                    self.device.set(f"{props.get('model', 'Portal')} · Android {props.get('release', '?')} · {props.get('slot', '?')} · battery {value['battery']}%\n{status}")
+                    battery = value["battery"]
+                    level = f"{battery}%" if battery is not None else "unknown"
+                    power = ", ".join(value["power_sources"]) or "external charging not reported"
+                    self.device.set(f"{props.get('model', 'Portal')} · Android {props.get('release', '?')} · {props.get('slot', '?')} · battery {level}\n{power}\n{status}")
                     for line in value["blockers"] + value["warnings"]:
                         self.log(line)
+                elif event == "feedback":
+                    self.last_feedback = value
                 elif event == "gsf":
                     self.root.clipboard_clear()
                     self.root.clipboard_append(value)
@@ -262,6 +268,8 @@ class Wizard:
                 if worker and worker.journal:
                     self.log(f"Saved operation checkpoint: {worker.journal}")
             finally:
+                if worker and worker.feedback:
+                    self.events.put(("feedback", worker.feedback))
                 self.events.put(("done", complete))
 
         threading.Thread(target=execute, daemon=True).start()
@@ -299,7 +307,7 @@ class Wizard:
             return
         path = filedialog.asksaveasfilename(title="Save compatibility feedback", defaultextension=".json", initialfile="portal-feedback.json", filetypes=[("JSON", "*.json")])
         if path:
-            report = dict(self.last_feedback, owner_notes=notes, options=self._options())
+            report = dict(self.last_feedback, installer_version=VERSION, owner_notes=notes, options=self._options())
             Path(path).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             self.log("Feedback saved. Review it before sharing.")
 

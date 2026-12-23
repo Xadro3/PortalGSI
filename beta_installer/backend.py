@@ -48,6 +48,30 @@ def parse_properties(text):
     return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
 
+def parse_battery(text):
+    fields = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields[key.strip()] = value.strip()
+    level = fields.get("level", "").strip()
+    scale = fields.get("scale", "100").strip()
+    percent = None
+    if level.isdecimal() and scale.isdecimal() and 0 <= int(level) <= int(scale) and int(scale) > 0:
+        percent = int(level) * 100 // int(scale)
+    sources = [name for name in ("AC", "USB", "Wireless", "Dock")
+               if fields.get(name + " powered", "").strip().lower() == "true"]
+    return {"battery": percent, "usb_power": "USB" in sources, "power_sources": sources}
+
+
+def battery_blocker(battery):
+    if battery is None:
+        return "Cannot read the Portal's battery level. Reconnect USB and check again."
+    if battery < 60:
+        return f"Battery is at {battery}%. Charge to at least 60% before installing or trying Android 14."
+    return None
+
+
 def compatibility(props, variant):
     """Variant/firmware deviations warn. Genuine mechanical prerequisites gate writes."""
     blockers, warnings = [], []
@@ -73,43 +97,63 @@ def compatibility(props, variant):
     if stock and props.get("fingerprint") != STOCK_FINGERPRINT:
         warnings.append("Stock firmware differs from the lab Portal's April 2024 firmware.")
     if props.get("slot") == "_a":
-        warnings.append("The lab installation used slot B. Slot A is an experimental path.")
+        warnings.append("Your Portal is on slot A. The installer will use slot A and leave slot B intact. "
+                        "The lab tested slot B; slot A remains experimental.")
     return {"stock": stock, "blockers": blockers, "warnings": warnings}
 
 
 def parse_layout(text, slot, image_bytes):
     """Read the physical extent/group budget for the active logical system."""
+    text = "\n".join(text.splitlines())
+    require(slot in ("_a", "_b"), "An active A/B slot is required to inspect super.")
+    require(all(header in text for header in ("Partition table:", "Block device table:", "Group table:")),
+            "The logical partition report is incomplete. Export compatibility feedback for investigation.")
     parts, rest = text.split("Partition table:", 1)[1].split("Block device table:", 1)
+    parts = parts.split("Super partition layout:", 1)[0]
     devices, group_text = rest.split("Group table:", 1)
     names = re.findall(r"^\s*Partition name:\s*(\w+)\s*$", devices, re.M)
     require(names == ["super"], "Expected one physical super container.")
-    total = int(re.search(r"^\s*Size:\s*(\d+) bytes", devices, re.M).group(1))
-    first = int(re.search(r"^\s*First sector:\s*(\d+)", devices, re.M).group(1))
+    size_match = re.search(r"^\s*Size:\s*(\d+) bytes", devices, re.M)
+    first_match = re.search(r"^\s*First sector:\s*(\d+)", devices, re.M)
+    require(size_match and first_match, "Super size or first sector is missing.")
+    total, first = int(size_match.group(1)), int(first_match.group(1))
+    require(total % 512 == 0 and 0 < first * 512 < total, "Invalid super geometry.")
     groups = {name: int(size) for name, size in re.findall(
         r"Name:\s*(\S+)\s*\n\s*Maximum size:\s*(\d+) bytes", group_text)}
     partitions, spans = {}, []
     for section in re.split(r"^-+\s*$", parts, flags=re.M):
-        name = re.search(r"^\s*Name:\s*(\w+)\s*$", section, re.M)
-        if not name:
+        if not section.strip():
             continue
+        name = re.search(r"^\s*Name:\s*(\w+)\s*$", section, re.M)
+        require(name is not None, "A logical partition name could not be read.")
+        name = name.group(1)
         group = re.search(r"^\s*Group:\s*(\w+)\s*$", section, re.M)
-        require(group is not None, "Logical partition group is missing.")
-        extent_lines = re.findall(r"^\s*(\d+)\s*\.\.\s*(\d+)\s+linear\s+super\s+(\d+)\s*$", section, re.M)
-        require(extent_lines, "Expected nonempty linear super extents.")
+        require(group is not None and group.group(1) in groups, f"Unknown logical partition group for {name}.")
+        # AOSP prints an empty Extents section for zero-size logical partitions,
+        # including placeholders for an inactive slot. Only actual extent rows
+        # consume space. Reject unrecognized rows instead of counting them as empty.
+        extent_header = re.search(r"^[ \t]*Extents:[ \t]*$", section, re.M)
+        require(extent_header is not None, f"Extent information is missing for {name}.")
+        extent_lines = section[extent_header.end():].splitlines()
         logical_end = 0
-        for start, end, physical in extent_lines:
-            start, end, physical = int(start), int(end), int(physical)
+        for line in extent_lines:
+            if not line.strip():
+                continue
+            match = re.fullmatch(r"\s*(\d+)\s*\.\.\s*(\d+)\s+linear\s+super\s+(\d+)\s*", line)
+            require(match is not None, f"Unsupported extent format in {name}. Export compatibility feedback.")
+            start, end, physical = map(int, match.groups())
             length = end - start + 1
             require(start == logical_end and length > 0 and physical >= first and (physical + length) * 512 <= total,
-                    "Invalid logical extent geometry.")
+                    f"Invalid logical extent geometry in {name}.")
             logical_end += length
             spans.append((physical, physical + length))
-        require(name.group(1) not in partitions, "Duplicate logical partition.")
-        partitions[name.group(1)] = {"bytes": logical_end * 512, "group": group.group(1)}
+        require(name not in partitions, f"Duplicate logical partition {name}.")
+        partitions[name] = {"bytes": logical_end * 512, "group": group.group(1)}
     spans.sort()
     require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), "Overlapping logical extents.")
-    require(all(name + slot in partitions for name in ("system", "vendor")),
-            "Required active system/vendor logical partitions are missing.")
+    for name in ("system" + slot, "vendor" + slot):
+        require(partitions.get(name, {}).get("bytes", 0) > 0,
+                f"Required active logical partition {name} is missing or empty.")
     system = partitions["system" + slot]
     growth = max(0, image_bytes - system["bytes"])
     group_use = sum(p["bytes"] for p in partitions.values() if p["group"] == system["group"])
@@ -201,6 +245,7 @@ class Installer:
         self.transport = Transport(self.bundle, self.log)
         self.serial = None
         self.journal = None
+        self.feedback = {}
 
     def ask(self, title, text):
         if not self.confirm(title, text):
@@ -236,22 +281,27 @@ class Installer:
         props = parse_properties(adb.shell(self.serial, script))
         props["kernel"] = adb.shell(self.serial, "uname -r").strip()
         result = compatibility(props, variant)
-        battery = adb.shell(self.serial, "dumpsys battery")
-        level = re.search(r"^\s*level:\s*(\d+)\s*$", battery, re.M)
-        result["battery"] = int(level.group(1)) if level else None
-        result["usb_power"] = bool(re.search(r"USB powered:\s*true", battery))
+        result.update(parse_battery(adb.shell(self.serial, "dumpsys battery")))
+        if result["stock"]:
+            blocker = battery_blocker(result["battery"])
+            if blocker:
+                result["blockers"].append(blocker)
+            elif not result["power_sources"]:
+                result["warnings"].append(
+                    "Android does not report external charging power. The battery level is sufficient. "
+                    "Keep the USB data cable connected and make sure the Portal stays charged.")
         result["properties"] = props
         result["variant"] = variant
         if props["kernel"] != "4.19.81-perf":
             result["warnings"].append("Kernel differs from lab; the fan module's hardware safety checks may decline activation.")
+        self.feedback = result
         return result
 
     def check_stock(self, variant):
         result = self.detect(variant)
         require(not result["blockers"], "\n".join(result["blockers"]))
         require(result["stock"], "Return to stock Android 10 before beginning another installation or trial.")
-        require(result["usb_power"] and result["battery"] is not None and result["battery"] >= 60,
-                "Connect USB power and charge to at least 60% before installing.")
+        require(battery_blocker(result["battery"]) is None, battery_blocker(result["battery"]))
         if result["warnings"]:
             self.ask("Experimental Portal configuration", "\n\n".join(result["warnings"]) +
                      "\n\nContinue with this experimental beta path?")
@@ -259,6 +309,14 @@ class Installer:
         if not version.startswith("30.7"):
             self.log(f"WARNING: Installed Magisk daemon is {version}; the lab used 30.7.")
         return result["properties"]
+
+    def recheck_battery(self):
+        reading = parse_battery(adb.shell(self.serial, "dumpsys battery"))
+        self.feedback["battery_before_reboot"] = reading
+        blocker = battery_blocker(reading["battery"])
+        require(blocker is None, blocker)
+        power = ", ".join(reading["power_sources"]) or "external power not reported"
+        self.log(f"Battery before reboot: {reading['battery']}% ({power}).")
 
     def root_access(self):
         try:
@@ -277,7 +335,18 @@ class Installer:
     def stock_layout(self, props):
         index = 0 if props["slot"] == "_a" else 1
         raw = checked_shell(self.serial, f"lpdump --slot={index}")
-        layout = parse_layout(raw, props["slot"], self.profile["image"]["bytes"])
+        try:
+            layout = parse_layout(raw, props["slot"], self.profile["image"]["bytes"])
+        except RuntimeError as exc:
+            # lpdump describes partition names, extents and group sizes. Keep
+            # the report reviewable and remove any occurrence of the USB ID.
+            self.feedback["layout_error"] = str(exc)
+            self.feedback["lpdump"] = raw.replace(self.serial, "[Portal]") if self.serial else raw
+            raise RuntimeError(f"{exc}\nUse Export compatibility feedback to share the partition report.") from exc
+        self.feedback["layout"] = layout
+        empty = [name for name, part in layout["partitions"].items() if part["bytes"] == 0]
+        if empty:
+            self.log("Empty logical partition entries: " + ", ".join(empty))
         return raw, layout
 
     def backup(self, folder, props, layout, lpdump):
@@ -386,6 +455,7 @@ class Installer:
         vbmeta = verify(folder / manifest["files"]["vbmeta" + slot]["filename"], manifest["files"]["vbmeta" + slot])
         with vbmeta.open("rb") as source:
             require(source.read(4) == b"AVB0", "The saved top-level vbmeta header is invalid.")
+        self.recheck_battery()
         self.enter_fastbootd(props["slot"], expected_product=props["device"])
         limit = self.flash_guard(manifest, layout["system_bytes"])
         self.checkpoint("system_flash_requested")
@@ -585,6 +655,7 @@ class Installer:
         values = {f"{DSU_ROOT}/active": "dsu", f"{DSU_ROOT}/lp_names": ",".join(layout["partitions"])}
         self.ask("Try Android 14 for one boot?", "The temporary system and separate guest data were verified. The stock slot is preserved. "
                  "The Portal will reboot once into Android 14. A normal reboot should return to stock; some failed trials required user assistance. Continue?")
+        self.recheck_battery()
         created = []
         try:
             checked_shell(self.serial, f"test ! -e {DSU_ROOT}/booted && test ! -L {DSU_ROOT}/booted && test ! -e {DSU_ROOT}/dsu/metadata_encryption_dir")

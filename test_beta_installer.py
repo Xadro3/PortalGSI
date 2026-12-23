@@ -9,7 +9,8 @@ from unittest.mock import Mock, patch
 import zipfile
 
 from beta_installer.assets import BLOCK, apply_delta, make_delta
-from beta_installer.backend import Installer, Cancelled, compatibility, parse_layout, STOCK_FINGERPRINT, VARIANTS
+from beta_installer import VERSION
+from beta_installer.backend import Installer, Cancelled, compatibility, parse_layout, parse_battery, battery_blocker, STOCK_FINGERPRINT, VARIANTS
 
 
 ROOT = Path(__file__).resolve().parent
@@ -20,23 +21,41 @@ PROPS = {"manufacturer": "PIMAX", "model": "portal", "device": "kona", "abi": "a
 OPTIONS = {"landscape": False, "daijisho": False, "daijisho_home": False}
 
 
-def sample_layout(slot):
-    """Synthetic 12 GiB super with a 2 GiB system and 1 GiB vendor."""
+def sample_layout(slot="_a"):
+    inactive = "_b" if slot == "_a" else "_a"
     return f"""Partition table:
 ------------------------
 Name: system{slot}
 Group: group{slot}
+Extents:
 0 .. 4194303 linear super 2048
 ------------------------
 Name: vendor{slot}
 Group: group{slot}
+Extents:
 0 .. 2097151 linear super 4196352
+------------------------
+Name: system{inactive}
+Group: group{inactive}
+Extents:
+------------------------
+Name: vendor{inactive}
+Group: group{inactive}
+Extents:
+------------------------
+Super partition layout:
+------------------------
+super: 2048 .. 4196352: system{slot} (4194304 sectors)
+super: 4196352 .. 6293504: vendor{slot} (2097152 sectors)
+------------------------
 Block device table:
 Partition name: super
 Size: 12884901888 bytes
 First sector: 2048
 Group table:
 Name: group{slot}
+Maximum size: 6442450944 bytes
+Name: group{inactive}
 Maximum size: 6442450944 bytes
 """
 
@@ -56,19 +75,73 @@ class BetaCompatibilityTests(unittest.TestCase):
                        {"slot": ""}, {"vndk": "30"}, {"boot_completed": "0"}):
             self.assertTrue(compatibility(dict(PROPS, **values), VARIANTS[2])["blockers"])
 
-    def test_layout_both_slots(self):
-        for slot in ("_a", "_b"):
-            raw = sample_layout(slot)
-            result = parse_layout(raw, slot, 3572166656)
-            self.assertEqual(result["super_bytes"], 12884901888)
-            self.assertGreater(result["growth_bytes"], 0)
-            with self.assertRaises(RuntimeError):
-                parse_layout(raw, slot, 12 * 1024**3)
+    def test_inactive_empty_entries_on_either_slot(self):
+        for slot, inactive in (("_a", "_b"), ("_b", "_a")):
+            result = parse_layout(sample_layout(slot).replace("\n", "\r\n"), slot, 3572166656)
+            self.assertEqual(result["partitions"]["system" + inactive]["bytes"], 0)
+            self.assertEqual(result["partitions"]["vendor" + inactive]["bytes"], 0)
+            self.assertEqual(result["system_bytes"], 2 * 1024**3)
+            self.assertEqual(result["growth_bytes"], 3572166656 - 2 * 1024**3)
+            with self.assertRaisesRegex(RuntimeError, "cannot fit"):
+                parse_layout(sample_layout(slot), slot, 6 * 1024**3)
 
-    def test_layout_overlap_is_rejected(self):
-        raw = sample_layout("_b")
-        with self.assertRaises(RuntimeError):
-            parse_layout(raw.replace("linear super 4196352", "linear super 2048"), "_b", 3572166656)
+    def test_active_empty_extent_is_rejected(self):
+        for start in ("0 .. 4194303 linear super 2048", "0 .. 2097151 linear super 4196352"):
+            with self.assertRaisesRegex(RuntimeError, "Required active logical partition"):
+                parse_layout(sample_layout().replace(start + "\n", ""), "_a", 3572166656)
+
+    def test_unknown_extent_cannot_be_ignored(self):
+        raw = sample_layout().replace("Extents:\n0 .. 4194303", "Extents:\n0 .. 5 zero\n0 .. 4194303")
+        with self.assertRaisesRegex(RuntimeError, "Unsupported extent format in system_a"):
+            parse_layout(raw, "_a", 3572166656)
+        raw = sample_layout().replace("Name: system_b\nGroup: group_b\nExtents:", "Name: system_b\nGroup: group_b")
+        with self.assertRaisesRegex(RuntimeError, "Extent information is missing for system_b"):
+            parse_layout(raw, "_a", 3572166656)
+
+    def test_synthetic_overlap_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "Overlapping"):
+            parse_layout(sample_layout().replace("linear super 4196352", "linear super 2048"), "_a", 3572166656)
+
+    def test_battery_source_and_level(self):
+        for source in ("AC", "USB", "Wireless", "Dock", ""):
+            battery = f"Current Battery Service state:\n  USB powered: {'true' if source == 'USB' else 'false'}\n"
+            if source and source != "USB":
+                battery += f"  {source} powered: true\n"
+            reading = parse_battery(battery + "  level: 100\n  scale: 100\n")
+            self.assertEqual(reading["battery"], 100)
+            self.assertEqual(reading["power_sources"], [source] if source else [])
+            self.assertIsNone(battery_blocker(reading["battery"]))
+        for value in ("level: 59", "level: 101", "level: 0\nscale: 0", "level: unknown", ""):
+            self.assertIsNotNone(battery_blocker(parse_battery(value)["battery"]))
+        self.assertEqual(parse_battery("level: 120\nscale: 200")["battery"], 60)
+        self.assertEqual(parse_battery("AC powered: true\r\n  level: 100\r\n  scale: 100\r\n")["power_sources"], ["AC"])
+        self.assertEqual(parse_battery("  level: 100\r\n  scale: 100\r\n")["battery"], 100)
+
+    def test_full_battery_without_reported_charging_can_install(self):
+        installer = Installer(BUNDLE, BUNDLE, BUNDLE, lambda _: None, lambda *_: True)
+        installer.check_payload = Mock()
+        installer.transport = Mock()
+        installer.transport.only_android.return_value = "test-portal"
+        installer.root_access = Mock(return_value="30.7")
+        with patch("beta_installer.backend.adb.shell", side_effect=[
+                "\n".join(f"{key}={value}" for key, value in PROPS.items()),
+                "4.19.81-perf", "USB powered: false\nAC powered: false\nlevel: 100\nscale: 100"]):
+            self.assertEqual(installer.check_stock(VARIANTS[0])["slot"], "_b")
+        self.assertTrue(installer.feedback["warnings"])
+        self.assertFalse(installer.feedback["blockers"])
+
+    def test_low_battery_is_reported_at_preflight(self):
+        installer = Installer(BUNDLE, BUNDLE, BUNDLE, lambda _: None, lambda *_: True)
+        installer.check_payload = Mock()
+        installer.transport = Mock()
+        installer.transport.only_android.return_value = "test-portal"
+        installer.root_access = Mock()
+        with patch("beta_installer.backend.adb.shell", side_effect=[
+                "\n".join(f"{key}={value}" for key, value in PROPS.items()),
+                "4.19.81-perf", "USB powered: true\nlevel: 59\nscale: 100"]):
+            with self.assertRaisesRegex(RuntimeError, "Battery is at 59%"):
+                installer.check_stock(VARIANTS[0])
+        installer.root_access.assert_not_called()
 
     def test_default_and_optional_modules(self):
         installer = Installer(BUNDLE, BUNDLE, BUNDLE, lambda _: None, lambda *_: False)
@@ -121,12 +194,17 @@ class BetaFlashFlowTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_install(self):
+    def run_install(self, slot="_b", battery=100):
+        def shell(serial, command):
+            if command == "dumpsys battery":
+                return f"USB powered: false\nlevel: {battery}\nscale: 100"
+            return slot + "\n" + STOCK_FINGERPRINT + "\n"
+
         with patch("beta_installer.backend.prepare_image", return_value=self.image), \
              patch("beta_installer.backend.fetch"), \
              patch("beta_installer.backend.verify", side_effect=lambda path, _: path), \
              patch("beta_installer.backend.checked_shell", side_effect=lambda s, c: "present" if "test -x" in c else "normal"), \
-             patch("beta_installer.backend.adb.shell", return_value="_b\n" + STOCK_FINGERPRINT + "\n"):
+             patch("beta_installer.backend.adb.shell", side_effect=shell):
             self.wizard.permanent(VARIANTS[0], OPTIONS)
 
     def test_writes_are_ordered_and_slot_specific(self):
@@ -137,6 +215,24 @@ class BetaFlashFlowTests(unittest.TestCase):
                                  ("-w",), ("reboot",)])
         self.wizard.backup.assert_called_once()
         self.wizard.finish.assert_called_once_with(OPTIONS, expected_dsu=False)
+
+    def test_slot_a_flash_is_slot_specific(self):
+        self.wizard.check_stock.return_value = dict(PROPS, slot="_a")
+        self.manifest["slot"] = "_a"
+        self.manifest["files"] = {"vbmeta_a": {"filename": "vbmeta_a.img"}}
+        (self.folder / "vbmeta_a.img").write_bytes(b"AVB0")
+        self.run_install(slot="_a")
+        calls = [call.args[1:] for call in self.wizard.transport.fast.call_args_list]
+        self.assertEqual(calls, [("-S", "256M", "flash", "system_a", self.image),
+                                 ("--disable-verity", "--disable-verification", "flash", "vbmeta_a", self.folder / "vbmeta_a.img"),
+                                 ("-w",), ("reboot",)])
+
+    def test_battery_drop_after_backup_blocks_transition(self):
+        with self.assertRaisesRegex(RuntimeError, "Battery is at 59%"):
+            self.run_install(battery=59)
+        self.wizard.backup.assert_called_once()
+        self.wizard.enter_fastbootd.assert_not_called()
+        self.wizard.transport.fast.assert_not_called()
 
     def test_cancel_after_backup_never_flashes(self):
         self.wizard.ask = Mock(side_effect=Cancelled("declined"))

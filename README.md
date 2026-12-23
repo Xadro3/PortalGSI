@@ -1,8 +1,8 @@
-# PortalGSI — Android 14 beta 0.1.0
+# PortalGSI — Android 14 beta 0.1.1
 
 ## Start here
 
-Download the Windows ZIP from the [v0.1.0-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/Beta).
+Download the Windows ZIP from the [v0.1.1-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/v0.1.1-beta).
 
 Extract the entire Windows ZIP, then double-click `PortalGSI.exe`. Python and Android Platform Tools setup are unnecessary. Keep the executable, `profile.json`, `payload` and `platform-tools` together.
 
@@ -13,12 +13,12 @@ The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with th
 - Windows 10/11, an unpacked installer, internet access to GitHub or the exact local crDroid archive, and a working USB data cable.
 - Pimax Portal QLED, LCD or Retro with Android 10, ARM64, VNDK 29 and compatible dynamic A/B partitions. The QLED 256 GB with April 2024 firmware on slot B is the lab-tested variant. LCD and Retro users can knowingly try this beta once the required technical checks pass. Select your actual variant because Android's model property alone does not distinguish the panel versions.
 - An already unlocked bootloader and working Magisk root on stock Android for backup and the required fixes on the installed system. Unlocking and initial boot-image patching on unrooted Portals are not automated by this beta. Never flash another owner's boot image.
-- Enable USB debugging in Android Developer options and accept your PC authorization prompt. Charge above 60% and keep USB connected.
+- Enable USB debugging in Android Developer options and accept your PC authorization prompt. Charge to at least 60% and keep the USB data cable connected. If Android does not report external charging power, the installer displays an advisory and allows you to proceed with sufficient battery. The battery level is checked again immediately before reboot.
 - Allow approximately 6 GiB for the image preparation cache and about 16–20 GiB for the stock backup (the wizard checks actual sizes). Back up personal files, saves and apps yourself before permanent installation.
 
 ## Try or install
 
-1. Select the Portal variant and click **Check connected Portal**. Read each warning. The wizard allows experimental hardware/firmware deviations when the necessary architecture, partition, root and unlock checks pass.
+1. Select the Portal variant and click **Check connected Portal**. Read each warning. The wizard allows experimental hardware/firmware deviations when the necessary architecture, partition, root and unlock checks pass. Slot A owners can proceed after acknowledging the warning. The installer uses the device's current active slot.
 2. Select your optional features. Select a backup destination with enough space. If you have the exact `crDroid-10.13-arm64_bgN-Unofficial.img.xz`, you may browse to it to avoid downloading it again.
 3. **Try Android 14 (DSU)** uses separate guest data and preserves stock Android. The known stock DSU implementation requires at least 40% free internal storage. First boot is a temporary test. After offline Android setup and module staging, select **Return to stock (DSU)** and then **Try Android 14 (DSU)** again to boot with the fixes active. Both one-shot boots require confirmation. A failed trial may need manual return from the bootloader; automatic fallback is not guaranteed. Other stock DSU implementations have not been tested. Permanent install is an independent action.
 4. **Install Android 14** copies and verifies this device's stock super, logical system, boot and AVB files before asking to flash. It flashes the current logical system and that slot's top-level vbmeta, then resets userdata and metadata. **This erases internal personal files, apps, saves and DSU guest data.** The original slot and device identity are checked again in fastbootd. A separate verified stock backup permits experimental recovery.
@@ -27,6 +27,8 @@ The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with th
 7. Test your own controllers, detached/attached mode if applicable, cooling, Wi-Fi, sound, display, sleep/wake and games. Use **Export compatibility feedback** to save a report you can review and share manually. The exporter excludes the USB serial, GSF ID, account data and private firmware images.
 
 ## Recovery and interruptions
+
+Beta 0.1.1 addresses the initial reports of a charging error at 100% and a partition layout error on slot A. Empty logical partition entries are accepted when the active system and vendor have valid linear extents and the image fits. If the partition check still stops, use **Export compatibility feedback** to save the partition report and error for review before sharing.
 
 Stock recovery is experimental. The lab Portal has verified backups and working USB bootloader/fastbootd transport, but an end-to-end stock restore and independent cold recovery entry have not yet been verified. This is a tester beta, with a real risk of boot or hardware incompatibility. Never disconnect USB while a write is in progress, and inspect the device before retrying a failed operation.
 
