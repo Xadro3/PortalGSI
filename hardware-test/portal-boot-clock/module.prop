@@ -1,0 +1,6 @@
+id=portal_boot_clock
+name=Portal Boot Clock
+version=0.1-test
+versionCode=1
+author=PortalGSI
+description=Restore approximate time from a saved clock reference and request Android SNTP at boot. Enable automatic time on the Portal.

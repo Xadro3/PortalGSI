@@ -146,9 +146,9 @@ class BetaCompatibilityTests(unittest.TestCase):
     def test_default_and_optional_modules(self):
         installer = Installer(BUNDLE, BUNDLE, BUNDLE, lambda _: None, lambda *_: False)
         self.assertEqual({m["id"] for m in installer.selected_modules(OPTIONS)},
-                         {"portal_dual_sensor_fan", "portal_camera_list_fix"})
+                         {"portal_boot_clock", "portal_dual_sensor_fan", "portal_camera_list_fix"})
         self.assertEqual({m["id"] for m in installer.selected_modules(dict(OPTIONS, landscape=True))},
-                         {"portal_dual_sensor_fan", "portal_camera_list_fix", "portal_landscape"})
+                         {"portal_boot_clock", "portal_dual_sensor_fan", "portal_camera_list_fix", "portal_landscape"})
 
 
 class BetaOfflineSetupTests(unittest.TestCase):

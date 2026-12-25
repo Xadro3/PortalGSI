@@ -565,7 +565,7 @@ class Installer:
             self.checkpoint("guest_modules_staged")
             return False
         if needs_reboot:
-            self.ask("Activate hardware fixes", "The required fan and Google camera-list fixes are staged. Reboot now to activate them?")
+            self.ask("Activate hardware fixes", "The boot clock, fan and Google camera-list fixes are staged. Reboot now to activate them?")
             self.checkpoint("module_reboot_requested")
             previous_boot_id = adb.shell(self.serial, "cat /proc/sys/kernel/random/boot_id").strip()
             self.transport.run("adb", ["-s", self.serial, "reboot"])

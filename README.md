@@ -1,12 +1,24 @@
-# PortalGSI — Android 14 beta 0.1.2
+# PortalGSI — Android 14 beta 0.1.3
 
-## Start here
+## Already running PortalGSI Android 14?
 
-Download the Windows ZIP from the [v0.1.2-beta release](https://github.com/Xadro3/PortalGSI/releases/tag/v0.1.2-beta).
+You can add the reboot clock fix to an existing PortalGSI crDroid 10.13 installation **without reinstalling Android or erasing your data**. New installations with the 0.1.3 wizard include it automatically.
+
+1. On the Portal, check **Settings > System > Date & time**. Make sure the date and time are correct before installation. If needed, set them manually, then enable **Set time automatically**. Leave it enabled so the module can run.
+2. Download [PortalBootClock-0.1-test.zip](https://github.com/Xadro3/PortalGSI/releases/download/v0.1.3-beta/PortalBootClock-0.1-test.zip) to the Portal. If Google or HTTPS is failing, download it on your PC and copy the ZIP to the Portal's Downloads folder over USB. Keep it zipped.
+3. Open **Magisk > Modules > Install from storage**. Select **PortalBootClock-0.1-test.zip** and wait for installation to finish.
+4. Tap **Reboot**. Check the date and time after startup, connect to Wi-Fi, then open a secure website or Google Play. In Magisk, confirm **Portal Boot Clock** is enabled.
+5. If the date is still wrong, check automatic time and try a network that permits UDP port 123. To roll back, disable **Portal Boot Clock** in Magisk and reboot.
+
+The offline estimate uses a saved time and the hardware counter. If the counter resets or cannot be read, only the saved time is available until Android synchronizes over the network. The module is experimental and still needs a physical reboot test.
+
+## New installations on Windows
+
+Download [PortalGSI-0.1.3-beta.zip](https://github.com/Xadro3/PortalGSI/releases/download/v0.1.3-beta/PortalGSI-0.1.3-beta.zip).
 
 Extract the entire Windows ZIP, then double-click `PortalGSI.exe`. Python and Android Platform Tools setup are unnecessary. Keep the executable, `profile.json`, `payload` and `platform-tools` together.
 
-The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with the tested Portal audio correction. The first run downloads and verifies the exact upstream archive, then constructs the tested system image locally. Magisk Manager is downloaded from its official pinned release. The Portal fan and Google camera-list fixes and the Portal Hardware Test APK are included. Daijishō and forced landscape are independent opt-ins and unchecked initially. The installer never includes the developer's stock firmware, calibration, account information or device-specific backups.
+The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with the tested Portal audio correction. The first run downloads and verifies the exact upstream archive, then constructs the tested system image locally. Magisk Manager is downloaded from its official pinned release. The Portal boot clock, fan and Google camera-list fixes and the Portal Hardware Test APK are included. Daijishō and forced landscape are independent opt-ins and unchecked initially. The installer never includes the developer's stock firmware, calibration, account information or device-specific backups.
 
 ## Requirements
 
@@ -22,8 +34,8 @@ The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with th
 2. Select your optional features. Select a backup destination with enough space. If you have the exact `crDroid-10.13-arm64_bgN-Unofficial.img.xz`, you may browse to it to avoid downloading it again.
 3. **Try Android 14 (DSU)** uses separate guest data and preserves stock Android. The known stock DSU implementation requires at least 40% free internal storage. First boot is a temporary test. After offline Android setup and module staging, select **Return to stock (DSU)** and then **Try Android 14 (DSU)** again to boot with the fixes active. Both one-shot boots require confirmation. A failed trial may need manual return from the bootloader; automatic fallback is not guaranteed. Other stock DSU implementations have not been tested. Permanent install is an independent action.
 4. **Install Android 14** copies and verifies this device's stock super, logical system, boot and AVB files before asking to flash. It flashes the current logical system and that slot's top-level vbmeta, then resets userdata and metadata. **This erases internal personal files, apps, saves and DSU guest data.** The original slot and device identity are checked again in fastbootd. A separate verified stock backup permits experimental recovery.
-5. During the first Android 14 boot, leave Wi-Fi disconnected on the Connect to Wi-Fi screen. Choose **Set up offline** (German: **Offline einrichten**), confirm Continue, and skip Google initially. If the option is missing, see the offline setup help below. Enable/approve USB debugging again if required. The wizard installs Magisk Manager, the mandatory fan and Google camera-list modules, and your optional components. When asked, open Magisk > Superuser and temporarily grant Shell access. The wizard checks completed startup, framework hash and module activation after reboot. Use **Finish Android 14 setup** if an interruption happens after the first system boot.
-6. **Register Google device** copies the current installation's private GSF ID to the Windows clipboard and opens Google's registration page with your confirmation. Sign in yourself and paste/register the ID. The patched lab Portal successfully completed Google account sign-in and downloaded a free app after reboot. Certification, purchases, and individual games still require testing. The clock is synchronized to the PC during setup; its reboot-time behavior remains an open issue.
+5. During the first Android 14 boot, leave Wi-Fi disconnected on the Connect to Wi-Fi screen. Choose **Set up offline** (German: **Offline einrichten**), confirm Continue, and skip Google initially. If the option is missing, see the offline setup help below. Enable/approve USB debugging again if required. The wizard installs Magisk Manager, the mandatory boot clock, fan and Google camera-list modules, and your optional components. When asked, open Magisk > Superuser and temporarily grant Shell access. The wizard checks completed startup, framework hash and module activation after reboot. Use **Finish Android 14 setup** if an interruption happens after the first system boot.
+6. **Register Google device** copies the current installation's private GSF ID to the Windows clipboard and opens Google's registration page with your confirmation. Sign in yourself and paste/register the ID. The patched lab Portal successfully completed Google account sign-in and downloaded a free app after reboot. Certification, purchases, and individual games still require testing. The clock is synchronized to the PC during setup; the boot clock module handles subsequent restarts when automatic time is enabled.
 7. Test your own controllers, detached/attached mode if applicable, cooling, Wi-Fi, sound, display, sleep/wake and games. Use **Export compatibility feedback** to save a report you can review and share manually. The exporter excludes the USB serial, GSF ID, account data and private firmware images.
 
 ## Offline setup help
@@ -64,3 +76,5 @@ The Android image is retrieved from the publisher and patched locally. The bundl
 Python 3.11 or newer is required for the source build on Windows. The installer uses Tkinter. Run the offline regression tests with `python -m unittest test_beta_installer`. To rebuild the executable using the verified payload and platform tools from the extracted beta release, install PyInstaller (`python -m pip install PyInstaller==6.22.3`) and run `python -m beta_installer.build_beta --payload-source PATH_TO_EXTRACTED_BETA`. The output is under `artifacts/releases/`. For a source-mode launch after preparing the bundle, run `python -m beta_installer.app`.
 
 The Magisk module scripts and hardware diagnostic APK source are included. The camera correction can be reproduced with `prepare_camera_list_fix.py` against the pinned upstream framework JAR. The build reuses verified binary payloads so source builds need no device-specific firmware or signing keys.
+
+Rebuild the standalone clock ZIP using `python hardware-test/portal-boot-clock/build.py`. Run its simulated boot tests with `python -m unittest test_portal_boot_clock` using Git for Windows with its bundled shell.

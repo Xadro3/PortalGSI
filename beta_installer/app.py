@@ -112,7 +112,7 @@ class Wizard:
         self._heading(left, "2   Installation choices")
         options = ttk.Frame(left, style="Card.TFrame", padding=15)
         options.pack(fill="x", pady=(8, 15))
-        ttk.Label(options, text="Included: Android 14, automatic cooling, Google sign-in compatibility, Magisk manager and hardware test app", style="Card.TLabel", wraplength=480).pack(anchor="w")
+        ttk.Label(options, text="Included: Android 14, automatic cooling, boot clock sync, Google sign-in compatibility, Magisk manager and hardware test app", style="Card.TLabel", wraplength=480).pack(anchor="w")
         ttk.Checkbutton(options, text="Force landscape orientation (optional)", variable=self.landscape).pack(anchor="w", pady=(12, 3))
         ttk.Checkbutton(options, text="Install Daijishō frontend (optional)", variable=self.daijisho, command=self._frontend_toggle).pack(anchor="w", pady=3)
         self.home_check = ttk.Checkbutton(options, text="Make Daijishō the default Home app", variable=self.daijisho_home, state="disabled")
