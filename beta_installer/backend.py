@@ -165,6 +165,14 @@ def parse_layout(text, slot, image_bytes):
             "group": system["group"], "partitions": partitions}
 
 
+USB_HELP = (
+    "Unlock the Portal. In Android 14, open Settings > About phone (or About device) and tap Build number "
+    "seven times. Open Settings > System > Developer options, enable USB debugging and accept this PC's "
+    "authorization prompt. Reconnect the USB data cable if needed. If the wizard timed out on Android 14, "
+    "select Finish Android 14 setup. A first DSU boot has its own debugging settings."
+)
+
+
 class Transport:
     def __init__(self, bundle, log):
         self.tools = bundle / "platform-tools"
@@ -190,9 +198,10 @@ class Transport:
 
     def only_android(self):
         states = adb_states()
+        require(states, "No Android device detected. " + USB_HELP)
         require(len(states) == 1 and not self.fast_devices(), "Connect exactly one Portal by USB.")
         serial, state = next(iter(states.items()))
-        require(state == "device", "Approve the USB debugging prompt on the Portal.")
+        require(state == "device", f"ADB state: {state}. " + USB_HELP)
         require(re.fullmatch(r"[A-Za-z0-9._-]+", serial), "Use a USB connection, not network ADB.")
         return serial
 
@@ -220,6 +229,7 @@ class Transport:
 
     def wait_android(self, serial, seconds=180, previous_boot_id=None):
         end = time.monotonic() + seconds
+        states = {}
         while time.monotonic() < end:
             states = adb_states()
             require(not set(states) - {serial}, "Another Android device appeared during the transition.")
@@ -234,9 +244,7 @@ class Transport:
                 except (OSError, RuntimeError):
                     pass
             time.sleep(3)
-        raise RuntimeError("Android is not yet authorized/booted. Approve USB debugging if prompted. "
-                           "If setup is stuck, return to Connect to Wi-Fi and disconnect Wi-Fi. "
-                           "Use Help with offline setup once USB debugging is authorized.")
+        raise RuntimeError(f"Android startup timed out. ADB state: {states.get(serial, 'disconnected')}. " + USB_HELP)
 
 
 class Installer:
@@ -482,8 +490,8 @@ class Installer:
                  "If you already connected to Wi-Fi, go back to the network screen and disconnect it.\n\n"
                  "Approve the USB debugging prompt if available. You can continue here with authorized USB "
                  "even if the Portal is still in Setup Wizard. PortalGSI can help turn off Wi-Fi.\n\n"
-                 "If debugging is unavailable, finish the native offline setup first, enable USB debugging, "
-                 "then continue. Connect Wi-Fi and sign into Google after the compatibility fixes are active.")
+                 "If debugging is unavailable, finish offline setup first. " + USB_HELP +
+                 "\n\nKeep Wi-Fi disconnected until the fixes are active.")
 
     def require_crdroid(self, expected_dsu=None):
         values = adb.shell(self.serial, "getprop ro.build.version.release; getprop ro.crdroid.display.version; "
@@ -492,9 +500,48 @@ class Installer:
         hardware = adb.shell(self.serial, "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.product.device; getprop ro.board.platform; getprop ro.product.cpu.abi; getprop ro.vendor.build.version.sdk").splitlines()
         require(len(hardware) == 6 and hardware[0].lower() == "pimax" and "portal" in hardware[1].lower() and
                 "kona" in hardware[2:4] and hardware[4:] == ["arm64-v8a", "29"], "Android 14 is not running on the expected Portal platform/vendor.")
-        if expected_dsu is not None:
-            require((len(values) > 3 and values[3] == "1") == expected_dsu, "DSU/permanent boot mode differs from the requested action.")
-        return len(values) > 3 and values[3] == "1"
+        # crDroid SELinux may hide the DSU property from the unprivileged shell.
+        flag = values[3].strip() if len(values) == 4 else ""
+        if flag not in ("0", "1"):
+            if expected_dsu is None:
+                return None  # Identity only. Offline setup may precede Magisk authorization.
+            self.root_access()
+            guest = self.root_boot_mode()
+        else:
+            guest = flag == "1"
+        return self.check_mode(guest, expected_dsu)
+
+    @staticmethod
+    def check_mode(guest, expected):
+        require(isinstance(guest, bool), "Android boot mode is unknown. No reboot requested.")
+        require(expected is None or guest == expected,
+                "Expected a temporary DSU guest but detected an internal installation." if expected else
+                "Expected an internal installation but detected a temporary DSU guest.")
+        return guest
+
+    def root_boot_mode(self):
+        # The booted marker belongs to the current DSU boot. A staged image,
+        # LP descriptors, Android version or a PC journal alone cannot prove it.
+        flag = checked_shell(self.serial, "getprop ro.gsid.image_running")
+        if flag in ("0", "1"):
+            return flag == "1"
+        evidence = checked_shell(self.serial, (
+            "test -r /metadata/gsi/dsu && test -x /metadata/gsi/dsu || exit 1; "
+            "test ! -L /metadata/gsi/dsu/booted || exit 1; "
+            "if test -f /metadata/gsi/dsu/booted; then echo booted; "
+            "elif test ! -e /metadata/gsi/dsu/booted; then echo absent; else exit 1; fi; "
+            "getprop ro.boot.slot_suffix; "
+            "for f in /sys/block/dm-*/dm/name; do cat \"$f\" || exit 1; done"
+        )).splitlines()
+        require(len(evidence) >= 3 and evidence[1] in ("_a", "_b"), "Cannot verify active logical devices.")
+        marker, slot, *mapped = evidence
+        if marker == "booted" and "system_gsi" in mapped and "userdata_gsi" in mapped:
+            return True
+        if (marker == "absent" and "system" + slot in mapped and
+                "system_gsi" not in mapped and "userdata_gsi" not in mapped):
+            return False
+        raise RuntimeError("DSU status is inconclusive. No reboot requested. If you started a one-shot trial "
+                           "from Android 10, use Android's normal Restart, then Return to stock (DSU) on Android 10.")
 
     def connect_crdroid(self, expected_dsu=None):
         self.check_payload()
@@ -544,7 +591,9 @@ class Installer:
         self.log("Offline setup completed. Select Finish Android 14 setup to activate the compatibility fixes.")
 
     def finish(self, options, expected_dsu=None):
-        guest = self.connect_crdroid(expected_dsu)
+        guest = self.connect_crdroid()
+        if guest is not None:
+            self.check_mode(guest, expected_dsu)
         self.sync_clock()
         if not self.setup_complete():
             self.prepare_offline_setup()
@@ -556,6 +605,9 @@ class Installer:
             except RuntimeError:
                 self.ask("Magisk Manager", "Open the Magisk stub on the Portal and complete its full manager installation. Then continue.")
         self.root_access()
+        if guest is None:
+            guest = self.check_mode(self.root_boot_mode(), expected_dsu)
+        self.log("Verified temporary DSU guest." if guest else "Verified internal Android 14 installation.")
         needs_reboot = self.install_modules(options)
         self.install_diagnostic()
         if options["daijisho"]:
@@ -738,7 +790,6 @@ class Installer:
         self.transport.run("adb", ["-s", self.serial, "reboot"])
         self.first_boot_prompt()
         self.transport.wait_android(self.serial, 240, boot_id)
-        self.require_crdroid(True)
         if self.finish(options, expected_dsu=True):
             self.checkpoint("dsu_guest_verified")
             self.log("Try Android 14 completed. Use Return to stock when ready.")
@@ -755,7 +806,7 @@ class Installer:
         if matching:
             self.journal, prior = max(matching, key=lambda pair: pair[0].parent.name)
         if adb.shell(self.serial, "getprop ro.build.version.release").strip() == "14":
-            require(self.require_crdroid() is True, "The current Android 14 installation is not a DSU guest.")
+            self.require_crdroid(True)
             self.ask("Return to original Android?", "Reboot this one-shot guest to return to stock Android 10. The staged guest remains available.")
             previous_boot_id = adb.shell(self.serial, "cat /proc/sys/kernel/random/boot_id").strip()
             self.transport.run("adb", ["-s", self.serial, "reboot"])

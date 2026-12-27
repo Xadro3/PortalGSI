@@ -1,11 +1,11 @@
-# PortalGSI — Android 14 beta 0.1.3
+# PortalGSI — Android 14 beta 0.1.4
 
 ## Already running PortalGSI Android 14?
 
-You can add the reboot clock fix to an existing PortalGSI crDroid 10.13 installation **without reinstalling Android or erasing your data**. New installations with the 0.1.3 wizard include it automatically.
+You can add the reboot clock fix to an existing PortalGSI crDroid 10.13 installation **without reinstalling Android or erasing your data**. New installations with the 0.1.4 wizard include it automatically.
 
 1. On the Portal, check **Settings > System > Date & time**. Make sure the date and time are correct before installation. If needed, set them manually, then enable **Set time automatically**. Leave it enabled so the module can run.
-2. Download [PortalBootClock-0.1-test.zip](https://github.com/Xadro3/PortalGSI/releases/download/v0.1.3-beta/PortalBootClock-0.1-test.zip) to the Portal. If Google or HTTPS is failing, download it on your PC and copy the ZIP to the Portal's Downloads folder over USB. Keep it zipped.
+2. Download [PortalBootClock-0.1-test.zip](https://github.com/Xadro3/PortalGSI/releases/download/v0.1.4-beta/PortalBootClock-0.1-test.zip) to the Portal. If Google or HTTPS is failing, download it on your PC and copy the ZIP to the Portal's Downloads folder over USB. Keep it zipped.
 3. Open **Magisk > Modules > Install from storage**. Select **PortalBootClock-0.1-test.zip** and wait for installation to finish.
 4. Tap **Reboot**. Check the date and time after startup, connect to Wi-Fi, then open a secure website or Google Play. In Magisk, confirm **Portal Boot Clock** is enabled.
 5. If the date is still wrong, check automatic time and try a network that permits UDP port 123. To roll back, disable **Portal Boot Clock** in Magisk and reboot.
@@ -14,7 +14,7 @@ The offline estimate uses a saved time and the hardware counter. If the counter 
 
 ## New installations on Windows
 
-Download [PortalGSI-0.1.3-beta.zip](https://github.com/Xadro3/PortalGSI/releases/download/v0.1.3-beta/PortalGSI-0.1.3-beta.zip).
+Download [PortalGSI-0.1.4-beta.zip](https://github.com/Xadro3/PortalGSI/releases/download/v0.1.4-beta/PortalGSI-0.1.4-beta.zip).
 
 Extract the entire Windows ZIP, then double-click `PortalGSI.exe`. Python and Android Platform Tools setup are unnecessary. Keep the executable, `profile.json`, `payload` and `platform-tools` together.
 
@@ -37,6 +37,12 @@ The beta is based on naz664's crDroid 10.13 March 2025 ARM64 GApps image with th
 5. During the first Android 14 boot, leave Wi-Fi disconnected on the Connect to Wi-Fi screen. Choose **Set up offline** (German: **Offline einrichten**), confirm Continue, and skip Google initially. If the option is missing, see the offline setup help below. Enable/approve USB debugging again if required. The wizard installs Magisk Manager, the mandatory boot clock, fan and Google camera-list modules, and your optional components. When asked, open Magisk > Superuser and temporarily grant Shell access. The wizard checks completed startup, framework hash and module activation after reboot. Use **Finish Android 14 setup** if an interruption happens after the first system boot.
 6. **Register Google device** copies the current installation's private GSF ID to the Windows clipboard and opens Google's registration page with your confirmation. Sign in yourself and paste/register the ID. The patched lab Portal successfully completed Google account sign-in and downloaded a free app after reboot. Certification, purchases, and individual games still require testing. The clock is synchronized to the PC during setup; the boot clock module handles subsequent restarts when automatic time is enabled.
 7. Test your own controllers, detached/attached mode if applicable, cooling, Wi-Fi, sound, display, sleep/wake and games. Use **Export compatibility feedback** to save a report you can review and share manually. The exporter excludes the USB serial, GSF ID, account data and private firmware images.
+
+## USB debugging after the first DSU boot
+
+The trial has its own developer settings. Stay in Android 14 and finish offline setup. Open **Settings > About phone** (or **About device**) and tap **Build number** seven times. Open **Settings > System > Developer options**, enable **USB debugging**, reconnect your data cable and approve the computer prompt. If the wizard timed out, select **Finish Android 14 setup**. Allow Shell in Magisk when asked so the wizard can verify the boot mode if Android hides its DSU property.
+
+If you started a one-shot trial from stock Android 10 and want to leave, use the Portal's ordinary **Restart**. Once Android 10 is back, reconnect USB, authorize debugging and select **Return to stock (DSU)** with the original backup folder selected to verify the return. Avoid switching slots, erasing guest data or flashing to resolve a detection error. A permanent Android 14 install needs its own recovery procedure.
 
 ## Offline setup help
 

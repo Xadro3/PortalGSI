@@ -151,6 +151,62 @@ class BetaCompatibilityTests(unittest.TestCase):
                          {"portal_boot_clock", "portal_dual_sensor_fan", "portal_camera_list_fix", "portal_landscape"})
 
 
+class BootModeTests(unittest.TestCase):
+    def setUp(self):
+        self.w = Installer(BUNDLE, BUNDLE, BUNDLE, Mock(), lambda *_: True)
+        self.w.serial = "test-portal"
+        self.w.root_access = Mock()
+        self.w.transport = Mock()
+        self.hardware = "PIMAX\nportal\nkona\nkona\narm64-v8a\n29\n"
+        self.boot = "14\ncrDroidAndroid-14.0--v10.13\n1\n"
+
+    def test_denied_guest_property_does_not_imply_internal(self):
+        with patch("beta_installer.backend.adb.shell", side_effect=[self.boot + "\n", self.hardware]):
+            self.assertIsNone(self.w.require_crdroid())
+        self.w.root_access.assert_not_called()
+
+    def test_guest_probe_with_hidden_property(self):
+        with patch("beta_installer.backend.adb.shell", side_effect=[self.boot + "\n", self.hardware]), \
+             patch("beta_installer.backend.checked_shell", return_value="1"):
+            self.assertTrue(self.w.require_crdroid(True))
+        self.w.root_access.assert_called_once()
+
+    def test_native_marker_and_logical_devices(self):
+        for evidence, mode in (("booted\n_a\nsystem_gsi\nuserdata_gsi", True),
+                               ("absent\n_b\nsystem_b\nvendor_b", False)):
+            with patch("beta_installer.backend.checked_shell", side_effect=["", evidence]):
+                self.assertIs(self.w.root_boot_mode(), mode)
+
+    def test_mismatch_and_uncertain_evidence_never_reboot(self):
+        for flag, detail in (("0", ""), ("", "absent\n_b\nsystem_gsi\nuserdata_gsi"),
+                             ("", "booted\n_a\nsystem_a"), ("", "absent\n_a\nsystem_b")):
+            with patch("beta_installer.backend.adb.shell", side_effect=["14", self.boot + "\n", self.hardware]), \
+                 patch("beta_installer.backend.checked_shell", side_effect=[flag, detail]), \
+                 self.assertRaises(RuntimeError):
+                self.w.return_stock()
+            self.w.transport.run.assert_not_called()
+
+    def test_unverified_finish_cannot_stage_modules(self):
+        self.w.connect_crdroid = Mock(return_value=None)
+        self.w.sync_clock = Mock()
+        self.w.setup_complete = Mock(return_value=True)
+        self.w.install_modules = Mock()
+        self.w.root_boot_mode = Mock(return_value=None)
+        with patch("beta_installer.backend.fetch"), patch("beta_installer.backend.adb.shell", return_value="versionName=30.7"), \
+             self.assertRaisesRegex(RuntimeError, "unknown"):
+            self.w.finish(OPTIONS)
+        self.w.install_modules.assert_not_called()
+        self.w.transport.run.assert_not_called()
+
+    def test_unauthorized_usb_explains_guest_debugging(self):
+        from beta_installer.backend import Transport
+        t = Transport(BUNDLE, Mock())
+        t.fast_devices = Mock(return_value=[])
+        for states in ({}, {"test-portal": "unauthorized"}, {"test-portal": "offline"}):
+            with patch("beta_installer.backend.adb_states", return_value=states), self.assertRaisesRegex(RuntimeError, "Build number"):
+                t.only_android()
+
+
 class BetaOfflineSetupTests(unittest.TestCase):
     def setUp(self):
         self.installer = Installer(BUNDLE, BUNDLE, BUNDLE, Mock(), lambda *_: True)
